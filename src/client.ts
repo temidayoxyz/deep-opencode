@@ -14,13 +14,17 @@ export const ROUTES = {
   info: '/api/info',
   modelList: '/api/model',
   sessionCreate: '/api/session',
-  sessionDelete: (id: string): string => `/api/session/${id}`,
-  sessionModel: (id: string): string => `/api/session/${id}/model`,
-  sessionPermissionReply: (id: string, request: string): string => `/api/session/${id}/permission/${request}/reply`,
-  sessionFormReply: (id: string, form: string): string => `/api/session/${id}/form/${form}/reply`,
-  sessionPrompt: (id: string): string => `/api/session/${id}/prompt`,
-  sessionSynthetic: (id: string): string => `/api/session/${id}/synthetic`,
-  sessionInterrupt: (id: string): string => `/api/session/${id}/interrupt`,
+  // Path segments are encoded: ids originate with the server, and an
+  // unencoded value must never be able to traverse into a different route.
+  sessionDelete: (id: string): string => `/api/session/${encodeURIComponent(id)}`,
+  sessionModel: (id: string): string => `/api/session/${encodeURIComponent(id)}/model`,
+  sessionPermissionReply: (id: string, request: string): string =>
+    `/api/session/${encodeURIComponent(id)}/permission/${encodeURIComponent(request)}/reply`,
+  sessionFormReply: (id: string, form: string): string =>
+    `/api/session/${encodeURIComponent(id)}/form/${encodeURIComponent(form)}/reply`,
+  sessionPrompt: (id: string): string => `/api/session/${encodeURIComponent(id)}/prompt`,
+  sessionSynthetic: (id: string): string => `/api/session/${encodeURIComponent(id)}/synthetic`,
+  sessionInterrupt: (id: string): string => `/api/session/${encodeURIComponent(id)}/interrupt`,
   eventSubscribe: '/api/event',
 } as const
 
