@@ -144,6 +144,16 @@ function parseStartup(text: string): ServerAddress | undefined {
   const url = /server listening on (https?:\/\/\S+)/.exec(text)?.[1]
   const password = /server password (\S+)/.exec(text)?.[1]
   if (url === undefined || password === undefined) return undefined
+  // The child was spawned bound to a loopback host; a reported URL pointing
+  // anywhere else is not the server we started, whatever printed it.
+  try {
+    const parsed = new URL(url)
+    if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost' && parsed.hostname !== '::1') {
+      return undefined
+    }
+  } catch {
+    return undefined
+  }
   return { baseUrl: url.replace(/\/$/, ''), password }
 }
 
