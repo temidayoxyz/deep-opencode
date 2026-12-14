@@ -20,7 +20,7 @@ import type {} from '@deepseek-ai/dsh-llm'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 declare module '@deepseek-ai/cordis' {
@@ -126,10 +126,20 @@ export interface Config extends Omit<ServerConfig, 'cwd'> {
  * @returns the written path, or `undefined` when it could not be written.
  */
 async function writeReport(relative: string | undefined, report: Record<string, unknown>): Promise<string | undefined> {
-  const home = process.env.DSH_HOME ?? join(homedir(), '.dsh')
-  const target = relative === undefined
-    ? join(home, 'deep-opencode', 'diagnostics.json')
-    : isAbsolute(relative) ? relative : join(home, relative)
+  const home = resolve(process.env.DSH_HOME ?? join(homedir(), '.dsh'))
+  const fallback = join(home, 'deep-opencode', 'diagnostics.json')
+  // Relative paths resolve inside the Harness home; a `..` escape falls back
+  // to the default location instead of writing outside it. Absolute paths
+  // remain an explicit operator choice.
+  let target = fallback
+  if (relative !== undefined && relative.trim() !== '') {
+    if (isAbsolute(relative)) {
+      target = relative
+    } else {
+      const resolvedPath = resolve(home, relative)
+      if (resolvedPath.startsWith(`${home}${sep}`)) target = resolvedPath
+    }
+  }
   try {
     await mkdir(dirname(target), { recursive: true })
     await writeFile(target, `${JSON.stringify(report, undefined, 2)}\n`, 'utf8')
