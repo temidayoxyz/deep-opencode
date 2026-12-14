@@ -5,8 +5,6 @@ kind: "group"
 
 # dsh-deep-opencode
 
-English | [中文](README.zh.md)
-
 Use OpenCode's **free-tier models** inside DeepSeek Harness. The harness
 already reads the `opencode` and `opencode-go` providers from the shared
 models.dev catalogue, and those work — but only with an OpenCode API key. Their
@@ -27,17 +25,8 @@ the free models resolve. No API key is involved. This is the same arrangement
 
 Requires the OpenCode v2 CLI on your `PATH` (`opencode --version`).
 
-From the npm registry, once published:
-
-```sh
-dsh plugin add dsh-deep-opencode
-```
-
-From GitHub:
-
-```sh
-dsh plugin add https://github.com/temidayoxyz/deep-opencode
-```
+In the Harness web UI, open **Plugins → Add plugin** and install this
+repository (or a local clone of it).
 
 The built entry point is committed, so a GitHub install needs no build step —
 pnpm refuses to run a git dependency's install scripts, and the package has no
@@ -48,12 +37,12 @@ this plugin and fully restart Harness, then update while the plugin is disabled.
 Re-enable it and restart after the update. Older versions let OpenCode watch
 the installed package directory; the updated version watches a temporary copy.
 
-To work on it locally instead, clone and install from the path:
+To work on it locally instead, clone it, build once, and add the directory
+through the same Plugins page:
 
 ```sh
 git clone https://github.com/temidayoxyz/deep-opencode.git
 cd deep-opencode && npm install && npm run build
-dsh plugin add D:/path/to/deep-opencode
 ```
 
 Or add it to a profile's `cordis.patch.yml`:
@@ -250,6 +239,11 @@ creates a new native session and restores history through the companion.
   profile. Load-time discovery failure is logged as a warning.
 - **Reloading interrupts in-flight turns.** The plugin interrupts delegated
   runs, deletes its mapped sessions, then stops its managed servers.
+- **Loopback only, by construction.** The managed `opencode serve` binds a
+  loopback host (a non-loopback `host` config value is sanitized back to
+  `127.0.0.1`), its reported listening URL is accepted only on loopback, and
+  the DSH tool bridge listens on `127.0.0.1` behind a per-load bearer token
+  with browser origins refused. Nothing here is reachable from the LAN.
 
 ## Verification
 
