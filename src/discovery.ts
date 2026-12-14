@@ -49,7 +49,9 @@ export function listModels(): FreeModel[] {
  */
 export async function refreshCatalog(client: OpenCodeClient, timeoutMs = CATALOG_TIMEOUT_MS): Promise<FreeModel[]> {
   const startedGeneration = generation
-  const deadline = Date.now() + Math.max(timeoutMs, 0)
+  // A non-finite timeout would make the deadline NaN and poll forever.
+  const bounded = Number.isFinite(timeoutMs) ? Math.max(timeoutMs, 0) : CATALOG_TIMEOUT_MS
+  const deadline = Date.now() + bounded
   for (;;) {
     const entries = await client.listModels()
     if (startedGeneration !== generation) return []
