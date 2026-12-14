@@ -48,7 +48,7 @@
     "verify:context": "node scripts/verify-context-native.mjs",
     "verify:update": "node scripts/verify-plugin-update.mjs",
     "verify:bridge": "node scripts/verify-tool-bridge-live.mjs",
-    "verify:offline": "node scripts/verify-dependencies.mjs && node scripts/verify-blocks.mjs && node scripts/verify-metadata.mjs && node scripts/verify-registry.mjs && node scripts/verify-lifecycle.mjs && node scripts/verify-client.mjs && node scripts/verify-approval.mjs && node scripts/verify-discovery.mjs && node scripts/verify-tool-bridge.mjs && node scripts/verify-opencode-plugin.mjs && node scripts/verify-plugin-unload.mjs && node scripts/verify-companion-runtime.mjs && node scripts/verify-server-startup.mjs",
+    "verify:offline": "node scripts/verify-dependencies.mjs && node scripts/verify-blocks.mjs && node scripts/verify-metadata.mjs && node scripts/verify-registry.mjs && node scripts/verify-lifecycle.mjs && node scripts/verify-client.mjs && node scripts/verify-approval.mjs && node scripts/verify-discovery.mjs && node scripts/verify-tool-bridge.mjs && node scripts/verify-opencode-plugin.mjs && node scripts/verify-plugin-unload.mjs && node scripts/verify-companion-runtime.mjs && node scripts/verify-server-startup.mjs && node scripts/verify-config.mjs",
     "verify:live": "node scripts/verify-e2e.mjs && node scripts/verify-directory.mjs && node scripts/verify-continuity.mjs && node scripts/verify-adapter-continuity.mjs && node scripts/verify-resolve.mjs"
   },
   "peerDependencies": {

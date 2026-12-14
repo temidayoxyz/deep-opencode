@@ -155,8 +155,42 @@ const DEFAULTS: Config = {
   bridgeHarnessTools: true,
 }
 
-function resolveConfig(config: Partial<Config> | undefined): Config {
-  return { ...DEFAULTS, ...config }
+/** Hosts the managed server may bind: loopback only, by construction. */
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1'])
+
+/** A finite number, or the fallback when the configured value is not one. */
+function finiteOr(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+/**
+ * Merge user configuration over the defaults, sanitizing every field. The
+ * Host passes configuration through without a schema, so a mistyped value
+ * (a string port, a NaN timeout, a non-loopback bind host) must degrade to a
+ * safe default instead of reaching `spawn`, a timer, or a socket verbatim.
+ * @param config - user-supplied partial configuration.
+ * @returns the effective configuration.
+ */
+export function resolveConfig(config: Partial<Config> | undefined): Config {
+  const merged: Config = { ...DEFAULTS, ...config }
+  merged.host = LOOPBACK_HOSTS.has(merged.host) ? merged.host : DEFAULTS.host
+  merged.opencodeCommand = typeof merged.opencodeCommand === 'string' && merged.opencodeCommand.trim() !== ''
+    ? merged.opencodeCommand
+    : DEFAULTS.opencodeCommand
+  merged.port = Math.min(65_535, Math.max(0, Math.floor(finiteOr(merged.port, DEFAULTS.port))))
+  const startupTimeout = finiteOr(merged.startupTimeoutMs, DEFAULTS.startupTimeoutMs)
+  merged.startupTimeoutMs = startupTimeout > 0 ? Math.min(startupTimeout, 3_600_000) : DEFAULTS.startupTimeoutMs
+  merged.turnTimeoutMs = Math.max(0, finiteOr(merged.turnTimeoutMs, DEFAULTS.turnTimeoutMs))
+  merged.maxSessionMappings = Math.min(4096, Math.max(1, Math.floor(finiteOr(merged.maxSessionMappings, DEFAULTS.maxSessionMappings))))
+  // Capped at a day: the value doubles as the reclaim sweep cadence, where
+  // anything past the setInterval ceiling would collapse to a 1ms busy loop.
+  merged.sessionIdleTtlMs = Math.min(86_400_000, Math.max(0, finiteOr(merged.sessionIdleTtlMs, DEFAULTS.sessionIdleTtlMs)))
+  merged.sessionTurnGraceMs = Math.max(0, finiteOr(merged.sessionTurnGraceMs, DEFAULTS.sessionTurnGraceMs))
+  merged.catalogTimeoutMs = Math.min(600_000, Math.max(0, finiteOr(merged.catalogTimeoutMs, DEFAULTS.catalogTimeoutMs)))
+  for (const key of ['reuseSessions', 'logDiagnostics', 'forwardHarnessContext', 'bridgeHarnessTools'] as const) {
+    if (typeof merged[key] !== 'boolean') merged[key] = DEFAULTS[key]
+  }
+  return merged
 }
 
 export function apply(ctx: Context, config?: Partial<Config>): void {
@@ -320,7 +354,7 @@ export function apply(ctx: Context, config?: Partial<Config>): void {
       void registry.reclaim().then((ids) => registry.deleteSessions(ids)).catch((error) => {
         ctx.logger.warn(`deep-opencode: session reclamation failed: ${String(error)}`)
       })
-    }, resolved.sessionIdleTtlMs > 0 ? resolved.sessionIdleTtlMs : 60_000)
+    }, Math.min(resolved.sessionIdleTtlMs > 0 ? resolved.sessionIdleTtlMs : 60_000, 300_000))
     sweep.unref?.()
     return () => {
       if (sweep !== undefined) clearInterval(sweep)
