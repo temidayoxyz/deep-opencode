@@ -72,14 +72,24 @@ export class OpenCodeClient {
         'TRANSPORT',
       )
     }
-    return await fetch(baseUrl + path, {
-      ...init,
-      headers: {
-        Authorization: authorizationHeader(password),
-        'Content-Type': 'application/json',
-        ...(init.headers as Record<string, string> | undefined),
-      },
-    })
+    try {
+      return await fetch(baseUrl + path, {
+        ...init,
+        headers: {
+          Authorization: authorizationHeader(password),
+          'Content-Type': 'application/json',
+          ...(init.headers as Record<string, string> | undefined),
+        },
+      })
+    } catch (error) {
+      // Caller aborts keep their identity; every other transport failure is
+      // classified so turn handling does not see a bare TypeError.
+      if (error instanceof Error && error.name === 'AbortError') throw error
+      throw new OpenCodeRequestError(
+        `OpenCode request to ${path} failed: ${error instanceof Error ? error.message : String(error)}`,
+        'TRANSPORT',
+      )
+    }
   }
 
   /** One JSON GET/POST/DELETE, raising `OpenCodeRequestError` on a non-2xx. */
@@ -102,7 +112,16 @@ export class OpenCodeClient {
       )
     }
     if (text.length === 0) return undefined as T
-    const parsed = JSON.parse(text) as { data?: T }
+    let parsed: { data?: T }
+    try {
+      parsed = JSON.parse(text) as { data?: T }
+    } catch {
+      throw new OpenCodeRequestError(
+        `OpenCode ${init.method ?? 'GET'} ${path} returned invalid JSON (${response.status})`,
+        'PROTOCOL',
+        response.status,
+      )
+    }
     return (parsed.data ?? parsed) as T
   }
 
@@ -207,10 +226,19 @@ export class OpenCodeClient {
       )
     }
 
-    const response = await fetch(baseUrl + ROUTES.eventSubscribe, {
-      headers: { Authorization: authorizationHeader(password), Accept: 'text/event-stream' },
-      signal,
-    })
+    let response: Response
+    try {
+      response = await fetch(baseUrl + ROUTES.eventSubscribe, {
+        headers: { Authorization: authorizationHeader(password), Accept: 'text/event-stream' },
+        signal,
+      })
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') throw error
+      throw new OpenCodeRequestError(
+        `OpenCode event stream failed: ${error instanceof Error ? error.message : String(error)}`,
+        'TRANSPORT',
+      )
+    }
     if (!response.ok || response.body === null) {
       throw new OpenCodeRequestError(
         `OpenCode event stream failed (${response.status})`,
