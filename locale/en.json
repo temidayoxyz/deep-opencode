@@ -1,7 +1,8 @@
 {
   "meta": {
-    "title": "OpenCode Free",
+    "title": "Deep OpenCode",
     "description": "Use OpenCode's free-tier models in DeepSeek Harness.",
     "detail": "docs/DETAIL.md"
-  }
+  },
+  "title": "Deep OpenCode"
 }
