@@ -34,7 +34,9 @@ assert.equal(resolveConfig({ turnTimeoutMs: -5 }).turnTimeoutMs, 0)
 assert.equal(resolveConfig({ turnTimeoutMs: Number.NaN }).turnTimeoutMs, 900_000)
 assert.equal(resolveConfig({ startupTimeoutMs: 0 }).startupTimeoutMs, 120_000)
 assert.equal(resolveConfig({ catalogTimeoutMs: Number.POSITIVE_INFINITY }).catalogTimeoutMs, 60_000)
-assert.ok(resolveConfig({ sessionIdleTtlMs: 2 ** 40 }).sessionIdleTtlMs <= 86_400_000)
+assert.ok(resolveConfig({ sessionIdleTtlMs: 2 ** 40 }).sessionIdleTtlMs <= 2_592_000_000)
+assert.equal(resolveConfig({}).sessionIdleTtlMs, 604_800_000)
+assert.equal(resolveConfig({}).sessionTurnGraceMs, 172_800_000)
 
 // Session bounds stay usable.
 assert.equal(resolveConfig({ maxSessionMappings: 0 }).maxSessionMappings, 1)

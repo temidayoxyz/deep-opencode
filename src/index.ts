@@ -156,8 +156,8 @@ const DEFAULTS: Config = {
   startupTimeoutMs: 120_000,
   reuseSessions: true,
   maxSessionMappings: 32,
-  sessionIdleTtlMs: 1_800_000,
-  sessionTurnGraceMs: 600_000,
+  sessionIdleTtlMs: 604_800_000,
+  sessionTurnGraceMs: 172_800_000,
   turnTimeoutMs: 900_000,
   catalogTimeoutMs: 60_000,
   logDiagnostics: true,
@@ -192,9 +192,9 @@ export function resolveConfig(config: Partial<Config> | undefined): Config {
   merged.startupTimeoutMs = startupTimeout > 0 ? Math.min(startupTimeout, 3_600_000) : DEFAULTS.startupTimeoutMs
   merged.turnTimeoutMs = Math.max(0, finiteOr(merged.turnTimeoutMs, DEFAULTS.turnTimeoutMs))
   merged.maxSessionMappings = Math.min(4096, Math.max(1, Math.floor(finiteOr(merged.maxSessionMappings, DEFAULTS.maxSessionMappings))))
-  // Capped at a day: the value doubles as the reclaim sweep cadence, where
-  // anything past the setInterval ceiling would collapse to a 1ms busy loop.
-  merged.sessionIdleTtlMs = Math.min(86_400_000, Math.max(0, finiteOr(merged.sessionIdleTtlMs, DEFAULTS.sessionIdleTtlMs)))
+  // Capped at 30 days; the reclaim sweep cadence is derived from the TTL
+  // below and clamped to [60s, 1h], so long windows never busy-loop it.
+  merged.sessionIdleTtlMs = Math.min(2_592_000_000, Math.max(0, finiteOr(merged.sessionIdleTtlMs, DEFAULTS.sessionIdleTtlMs)))
   merged.sessionTurnGraceMs = Math.max(0, finiteOr(merged.sessionTurnGraceMs, DEFAULTS.sessionTurnGraceMs))
   merged.catalogTimeoutMs = Math.min(600_000, Math.max(0, finiteOr(merged.catalogTimeoutMs, DEFAULTS.catalogTimeoutMs)))
   for (const key of ['reuseSessions', 'logDiagnostics', 'forwardHarnessContext', 'bridgeHarnessTools'] as const) {
@@ -359,12 +359,17 @@ export function apply(ctx: Context, config?: Partial<Config>): void {
   let sweep: ReturnType<typeof setInterval> | undefined
   ctx.effect(() => {
     // Turns enforce the count bound after releasing their lock. The timer
-    // reclaims idle sessions, with a positive cadence when idle TTL is disabled.
+    // reclaims idle sessions on a cadence of a tenth of the idle window,
+    // clamped to [60s, 1h] (hourly when TTL is disabled, where only the
+    // count bound applies), so expiry stays punctual without busy-looping.
+    const sweepMs = resolved.sessionIdleTtlMs > 0
+      ? Math.min(Math.max(Math.round(resolved.sessionIdleTtlMs / 10), 60_000), 3_600_000)
+      : 3_600_000
     sweep = setInterval(() => {
       void registry.reclaim().then((ids) => registry.deleteSessions(ids)).catch((error) => {
         ctx.logger.warn(`deep-opencode: session reclamation failed: ${String(error)}`)
       })
-    }, Math.min(resolved.sessionIdleTtlMs > 0 ? resolved.sessionIdleTtlMs : 60_000, 300_000))
+    }, sweepMs)
     sweep.unref?.()
     return () => {
       if (sweep !== undefined) clearInterval(sweep)

@@ -76,8 +76,8 @@ Every deployment-varying value is a `cordis.yml` field:
 | `turnTimeoutMs` | `900000` | Bound on one delegated turn; `0` disables it. |
 | `reuseSessions` | `true` | Keep one OpenCode session per Harness session so turns recall each other. `false` restores one provider session per request. |
 | `maxSessionMappings` | `32` | Maximum Harness sessions mapped to a provider session at once; the least recently used is evicted. |
-| `sessionIdleTtlMs` | `1800000` | Idle lifetime of a mapping; `0` disables idle reclamation. |
-| `sessionTurnGraceMs` | `600000` | Reclaim grace window protecting a turn in flight. |
+| `sessionIdleTtlMs` | `604800000` (7 days) | Idle lifetime of a mapping before its provider session is reclaimed; `0` disables idle reclamation. The sweep runs hourly at this window. |
+| `sessionTurnGraceMs` | `172800000` (2 days) | Reclaim grace window protecting a turn in flight (a floor, not added to the TTL). |
 | `logDiagnostics` | `true` | Report the managed server's version and discovered models on load. |
 | `catalogTimeoutMs` | `60000` | Wait for a cold server to populate its model catalogue. |
 | `diagnosticsPath` | `deep-opencode/diagnostics.json` under Harness home | Discovery report location. |
