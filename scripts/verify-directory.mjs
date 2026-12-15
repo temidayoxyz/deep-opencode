@@ -6,6 +6,9 @@
 // directories must each get their own server, each reporting its own cwd, and
 // repeated requests for one directory must reuse the same server.
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { OpenCodeClient, OpenCodeServerPool, refreshCatalog } from '../lib/index.js'
 
 const exe = `${process.env.APPDATA}\\npm\\node_modules\\@opencode\\cli\\bin\\opencode.exe`
@@ -19,9 +22,14 @@ function check(name, ok, detail) {
 
 const config = { opencodeCommand: bin, host: '127.0.0.1', port: 0, startupTimeoutMs: 120000 }
 const pool = new OpenCodeServerPool(config)
-const fallback = 'C:\\Users\\Administrator'
-const projectA = 'D:\\Codebase\\deep-opencode'
-const projectB = 'D:\\Codebase\\deep-browser'
+// Repo-relative projects (this repo and its deep-browser sibling) so the
+// check runs from any checkout location; fallback is the home directory,
+// mirroring "wherever the harness was launched" with no usable session cwd.
+const fallback = homedir()
+// resolve() strips the trailing separator fileURLToPath keeps for
+// directory URLs, matching the pool's normalized server.cwd values.
+const projectA = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const projectB = resolve(fileURLToPath(new URL('../../deep-browser', import.meta.url)))
 
 async function askCwd(server, label) {
   const client = new OpenCodeClient(server)

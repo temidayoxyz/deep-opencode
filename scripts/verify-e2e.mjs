@@ -2,7 +2,8 @@
 // plugin's own server manager, discover the free models, and run one delegated
 // turn, asserting the stream protocol holds.
 import { existsSync } from 'node:fs'
-import { OpenCodeClient, OpenCodeServerPool, OpenCodeFreeAdapter, ROUTE, refreshCatalog } from '../lib/index.js'
+import { fileURLToPath } from 'node:url'
+import { HarnessToolBridge, OpenCodeClient, OpenCodeCompanion, OpenCodeServerPool, OpenCodeFreeAdapter, ROUTE, refreshCatalog, toolBridgeEnvironment } from '../lib/index.js'
 
 // On Windows the `opencode` launcher on PATH is a shim script rather than an
 // executable, so the real binary is named explicitly here. The plugin itself
@@ -23,8 +24,15 @@ const config = {
   startupTimeoutMs: 120000,
 }
 
-const pool = new OpenCodeServerPool(config)
+// Production wiring (see src/index.ts): system/history context is delivered
+// through the companion tool bridge; without it the adapter refuses turns
+// carrying replay/context with NO_TOOL_BRIDGE. No harness tools are bridged
+// in this check, so the tool host stays undefined.
+const bridge = new HarnessToolBridge(() => undefined)
+const companion = new OpenCodeCompanion(fileURLToPath(new URL('../lib/opencode/', import.meta.url)))
+const pool = new OpenCodeServerPool(config, async () => toolBridgeEnvironment(bridge, await companion.directory()))
 const server = pool.forDirectory(undefined, process.cwd())
+let adapter
 const client = new OpenCodeClient(server)
 
 let failures = 0
@@ -50,7 +58,10 @@ try {
   check('picked a model', target !== undefined, target?.id)
   if (target === undefined) throw new Error('no free model to exercise')
 
-  const adapter = new OpenCodeFreeAdapter(pool, process.cwd(), () => undefined, 180000, 90000)
+  adapter = new OpenCodeFreeAdapter(
+    pool, process.cwd(), () => undefined, 180000, 90000, undefined, true, false,
+    { toolBridge: bridge, bridgeHarnessTools: false },
+  )
   const listed = await adapter.listModels()
   check('adapter advertises models for the GUI', listed.length === models.length, `${listed.length} listed`)
 
@@ -115,7 +126,10 @@ try {
     check('second model available to exercise', false)
   }
 } finally {
+  await adapter?.dispose().catch(() => undefined)
   await pool.stopAll()
+  await bridge.dispose().catch(() => undefined)
+  await companion.dispose().catch(() => undefined)
   check('server stopped', true)
 }
 
