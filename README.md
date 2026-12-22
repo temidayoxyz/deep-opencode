@@ -85,6 +85,7 @@ Every deployment-varying value is a `cordis.yml` field:
 | `bridgeHarnessTools` | `true` | Make the current request's DSH tools callable inside OpenCode through DSH's normal executor. |
 | `sessionPermissions` | OpenCode defaults | Native permission rules for new sessions, shaped as `{ action, resource, effect }`. |
 | `nativeAgent` | OpenCode default | Native agent selected when a delegated session is created. |
+| `formFallback` | `cancel` | What an unanswerable native form does when no `deep-opencode/form` handler is connected. `cancel` settles it with a reason so the agent continues; `fail` ends the turn with `INTERACTION_REQUIRED`. |
 
 ```yaml
 - name: dsh-deep-opencode
@@ -148,7 +149,11 @@ permission handler takes precedence; otherwise the plugin uses the Host's
 policies, using the live agent for the Harness session. An `allowed-once` answer
 grants only that native request. If no service or handler can answer, the request
 ends with `INTERACTION_REQUIRED` instead of silently waiting until timeout.
-Forms require a handler. `sessionPermissions` can explicitly grant or deny native
+Forms use a handler when one is connected. Otherwise `formFallback` decides:
+the default `cancel` settles the form through OpenCode's cancel route with a
+message explaining that no handler is connected, so the agent continues without
+the answer; `fail` ends the turn with `INTERACTION_REQUIRED` instead.
+`sessionPermissions` can explicitly grant or deny native
 actions for a deployment that already has an agreed policy.
 
 The bundled native companion runs DSH plugin tools through the live Host's

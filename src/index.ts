@@ -114,6 +114,13 @@ export interface Config extends Omit<ServerConfig, 'cwd'> {
   nativeAgent?: string
   /** Make this request's DSH tool plugins callable by the delegated agent. */
   bridgeHarnessTools: boolean
+  /**
+   * What an unanswerable native form (for example the agent's question tool)
+   * does when no `deep-opencode/form` handler is connected. `cancel` (the
+   * default) settles the form with a reason so the agent continues without the
+   * answer; `fail` ends the turn with INTERACTION_REQUIRED.
+   */
+  formFallback: 'cancel' | 'fail'
 }
 
 /**
@@ -163,6 +170,7 @@ const DEFAULTS: Config = {
   logDiagnostics: true,
   forwardHarnessContext: false,
   bridgeHarnessTools: true,
+  formFallback: 'cancel',
 }
 
 /** Hosts the managed server may bind: loopback only, by construction. */
@@ -200,6 +208,7 @@ export function resolveConfig(config: Partial<Config> | undefined): Config {
   for (const key of ['reuseSessions', 'logDiagnostics', 'forwardHarnessContext', 'bridgeHarnessTools'] as const) {
     if (typeof merged[key] !== 'boolean') merged[key] = DEFAULTS[key]
   }
+  if (merged.formFallback !== 'cancel' && merged.formFallback !== 'fail') merged.formFallback = DEFAULTS.formFallback
   return merged
 }
 
@@ -272,6 +281,7 @@ export function apply(ctx: Context, config?: Partial<Config>): void {
         return decision ?? requestHarnessPermission(approvalHost, event)
       },
       onForm: (event) => ctx.serial('deep-opencode/form', event),
+      formFallback: resolved.formFallback,
     },
   )
   const discoveryServer = pool.forDirectory(undefined, fallbackDirectory)

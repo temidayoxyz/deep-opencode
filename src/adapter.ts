@@ -469,10 +469,22 @@ export class OpenCodeFreeAdapter extends LlmAdapter {
       const form = event.data?.form ?? event.data
       const id = (form as { id?: string } | undefined)?.id
       const answer = await abortable(Promise.resolve(this.#integration.onForm?.(context)), signal)
-      if (id === undefined || answer === undefined) {
+      if (id === undefined) {
+        throw new LlmError('OpenCode created a form without an id, so it cannot be answered.', 'PROTOCOL')
+      }
+      if (answer !== undefined) {
+        await abortable(client.replyForm(sessionId, id, answer, signal), signal)
+        return
+      }
+      if (this.#integration.formFallback !== 'cancel') {
         throw new LlmError('OpenCode needs an answer to continue. Connect a deep-opencode/form handler.', 'INTERACTION_REQUIRED')
       }
-      await abortable(client.replyForm(sessionId, id, answer, signal), signal)
+      // Nobody can answer: settle the form instead of failing the turn. The
+      // agent receives the reason and continues without the answer.
+      const title = (form as { title?: string } | undefined)?.title
+      await abortable(client.cancelForm(sessionId, id,
+        `No form handler is connected in DeepSeek Harness${title === undefined || title === '' ? '' : ` to answer "${title}"`}.`,
+        signal), signal)
     }
   }
 }
@@ -664,4 +676,10 @@ export interface OpenCodeIntegration {
   onEvent?: (context: OpenCodeEventContext) => void | Promise<void>
   onPermission?: (context: OpenCodeEventContext) => 'once' | 'always' | 'reject' | undefined | Promise<'once' | 'always' | 'reject' | undefined>
   onForm?: (context: OpenCodeEventContext) => Record<string, unknown> | undefined | Promise<Record<string, unknown> | undefined>
+  /**
+   * What an unanswerable native form does. `cancel` settles it so the agent
+   * continues without the answer; `fail` ends the turn with
+   * INTERACTION_REQUIRED. Omission keeps the strict behavior.
+   */
+  formFallback?: 'cancel' | 'fail'
 }

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+
+- `formFallback` configuration (`cancel` by default, or `fail`). When no
+  `deep-opencode/form` handler is connected, an unanswerable native form is now
+  settled through OpenCode's cancel route with an explanatory message, so the
+  agent continues without the answer instead of ending the turn.
+  `fail` preserves the previous `INTERACTION_REQUIRED` behavior.
+
+### Fixed
+
+- A pending form with no handler previously killed the whole turn even though
+  OpenCode supports cancelling it; the form is now cancelled and the turn
+  completes. A form event without an id reports `PROTOCOL`, not a misleading
+  interaction error.
+
 ## 0.2.0 — 2026-12-15
 
 Ecosystem quality overhaul (branch `ecosystem-overhaul`).

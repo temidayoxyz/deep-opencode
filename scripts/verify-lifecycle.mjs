@@ -81,12 +81,12 @@ function assertSucceeded(result) {
 // Prototype replacement keeps tests compatible with the adapter constructing
 // its own client. Each fixture restores the boundary before the next case runs.
 async function withFakeClient(run, settings = {}) {
-  const methodNames = ['createSession', 'setModel', 'deleteSession', 'prompt', 'interrupt', 'events', 'replyPermission', 'replyForm']
+  const methodNames = ['createSession', 'setModel', 'deleteSession', 'prompt', 'interrupt', 'events', 'replyPermission', 'replyForm', 'cancelForm']
   const original = new Map(methodNames.map((name) => [name, OpenCodeClient.prototype[name]]))
   const feeds = new Set()
   const pending = new Set()
   const state = {
-    prompts: [], deleted: [], interrupted: [], permissionReplies: [], formReplies: [], active: new Map(), maxActive: 0,
+    prompts: [], deleted: [], interrupted: [], permissionReplies: [], formReplies: [], formCancels: [], active: new Map(), maxActive: 0,
     bindings: [], created: 0, message: 0,
   }
   const toolBridge = { bind: (turn) => {
@@ -162,6 +162,10 @@ async function withFakeClient(run, settings = {}) {
   OpenCodeClient.prototype.replyForm = async function (id, form, answer) {
     state.formReplies.push({ id, form, answer })
     finish(id, 'The selected work is complete.')
+  }
+  OpenCodeClient.prototype.cancelForm = async function (id, form, message) {
+    state.formCancels.push({ id, form, message })
+    finish(id, 'The form was cancelled; work continues without an answer.')
   }
 
   try {
@@ -361,6 +365,22 @@ for (const interaction of ['permission', 'form']) {
     })
   })
 }
+
+await test('an unhandled form is cancelled with formFallback=cancel so the turn continues', { timeout: 2500 }, async () => {
+  await withFakeClient(async ({ adapter, state }) => {
+    const result = await collect(adapter, options('form-cancel', [user('u1', 'ask which file to update')]))
+    assertSucceeded(result)
+    assert.equal(state.formCancels.length, 1, 'the unanswered form must be settled, not left pending')
+    assert.equal(state.formCancels[0].id, 'provider_1')
+    assert.equal(state.formCancels[0].form, 'form_1')
+    assert.match(state.formCancels[0].message, /No form handler is connected/)
+    assert.match(state.formCancels[0].message, /Choose a file/)
+    assert.equal(state.formReplies.length, 0)
+  }, {
+    integration: { formFallback: 'cancel' },
+    onPrompt: ({ id, emit }) => emit(undefined, 'form.created', { form: { id: 'form_1', sessionID: id, title: 'Choose a file', fields: [] } }),
+  })
+})
 
 await test('rewritten text with the same history IDs creates a fresh provider conversation', { timeout: 2500 }, async () => {
   await withFakeClient(async ({ adapter, registry, state }) => {

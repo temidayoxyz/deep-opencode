@@ -22,6 +22,8 @@ export const ROUTES = {
     `/api/session/${encodeURIComponent(id)}/permission/${encodeURIComponent(request)}/reply`,
   sessionFormReply: (id: string, form: string): string =>
     `/api/session/${encodeURIComponent(id)}/form/${encodeURIComponent(form)}/reply`,
+  sessionFormCancel: (id: string, form: string): string =>
+    `/api/session/${encodeURIComponent(id)}/form/${encodeURIComponent(form)}`,
   sessionPrompt: (id: string): string => `/api/session/${encodeURIComponent(id)}/prompt`,
   sessionSynthetic: (id: string): string => `/api/session/${encodeURIComponent(id)}/synthetic`,
   sessionInterrupt: (id: string): string => `/api/session/${encodeURIComponent(id)}/interrupt`,
@@ -204,6 +206,17 @@ export class OpenCodeClient {
 
   async replyForm(id: string, form: string, answer: Record<string, unknown>, signal?: AbortSignal): Promise<void> {
     await this.#json(ROUTES.sessionFormReply(id, form), { method: 'POST', body: JSON.stringify({ answer }), signal })
+  }
+
+  /**
+   * `DELETE /api/session/{id}/form/{form}` — settle a form nobody answered.
+   *
+   * The optional message is passed to the asker, so an agent waiting on a
+   * question learns why it received no answer instead of hanging.
+   */
+  async cancelForm(id: string, form: string, message?: string, signal?: AbortSignal): Promise<void> {
+    const query = message === undefined || message === '' ? '' : `?message=${encodeURIComponent(message)}`
+    await this.#json(`${ROUTES.sessionFormCancel(id, form)}${query}`, { method: 'DELETE', signal })
   }
 
   /**
