@@ -5,7 +5,7 @@
   "packageManager": "pnpm@11.7.0",
   "license": "MIT",
   "engines": {
-    "dsh": "^0.3.0-rc.2"
+    "dsh": "^0.3.0-rc.2 || ^0.4.0-rc.1"
   },
   "type": "module",
   "main": "lib/index.js",
@@ -67,6 +67,7 @@
     "@deepseek-ai/dsh-brand": "^0.0.1-rc.1",
     "@deepseek-ai/dsh-llm": "^0.0.1-rc.1",
     "@types/node": "^22.20.4",
+    "semver": "^7.8.5",
     "tsdown": "^0.16.2",
     "typescript": "^5.9.2"
   }

@@ -2,11 +2,19 @@
 // declaration, icon export, bundle meta/detail wiring, and shipped files.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
+import semver from 'semver'
 
 const readJson = (relative) => JSON.parse(readFileSync(new URL(relative, import.meta.url), 'utf8'))
 const pkg = readJson('../package.json')
 
-assert.match(pkg.engines?.dsh ?? '', /^\^0\.3\.0/, 'engines.dsh must pin the current harness generation')
+// Match the Harness startup check, including its prerelease handling.
+const supports = (version) => semver.satisfies(version, pkg.engines.dsh, { includePrerelease: true })
+for (const version of ['0.3.0-rc.2', '0.3.0', '0.4.0-rc.1', '0.4.0']) {
+  assert.ok(supports(version), `engines.dsh must admit Harness ${version}`)
+}
+for (const version of ['0.3.0-rc.1', '0.4.0-alpha.1', '0.5.0-rc.1']) {
+  assert.ok(!supports(version), `engines.dsh must exclude Harness ${version}`)
+}
 assert.equal(pkg.exports['./icon'], './icon.svg')
 assert.ok(pkg.files.includes('icon.svg'), 'icon.svg must ship')
 const svg = readFileSync(new URL('../icon.svg', import.meta.url), 'utf8')
