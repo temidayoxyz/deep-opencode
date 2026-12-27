@@ -13,12 +13,32 @@ interface ToolOutcome {
   concludesTurn?: true
 }
 
+interface ToolBatchOutcome {
+  readonly results: readonly { readonly callId: string; readonly result: ToolOutcome }[]
+  readonly additionalContexts: readonly { content: ContentBlock[]; [key: string]: unknown }[]
+  readonly concluded: boolean
+}
+
+interface SingleToolRuntime {
+  execute(input: { callId: string; name: string; arguments: unknown; agent: HarnessToolAgent; signal: AbortSignal }): Promise<ToolOutcome>
+  setRoot?: unknown
+  getAll?: unknown
+}
+
+interface BatchToolRuntime {
+  execute(input: {
+    calls: readonly { type: 'tool-call'; id: Branded<'CallId'>; name: string; arguments: string }[]
+    agent: HarnessToolAgent
+    signal: AbortSignal
+  }): Promise<ToolBatchOutcome>
+  setRoot?: unknown
+  getAll?: unknown
+}
+
 /** The same-process Host seam. Definitions themselves never cross the wire. */
 export interface HarnessToolHost {
   agents: { get(id: string): HarnessToolAgent | undefined }
-  tools: {
-    execute(input: { callId: string; name: string; arguments: unknown; agent: HarnessToolAgent; signal: AbortSignal }): Promise<ToolOutcome>
-  }
+  tools: SingleToolRuntime | BatchToolRuntime
   position(agent: HarnessToolAgent): { turn: number; step: number } | undefined
 }
 
@@ -219,7 +239,7 @@ export class HarnessToolBridge {
     const call = session.append('tool/call', { turn, step, callId, name, arguments: argumentsText })
     let result: ToolOutcome
     try {
-      result = await owner.host.tools.execute({ callId, name, arguments: args, agent: owner.agent, signal })
+      result = await executeHarnessTool(owner.host.tools, callId, name, args, argumentsText, owner.agent, signal)
       if (signal.aborted && !result.isError) result = abortedResult()
     } catch {
       result = signal.aborted ? abortedResult() : { isError: true, content: [{ type: 'text', text: 'Error: DSH tool execution failed' }] }
@@ -233,6 +253,43 @@ export class HarnessToolBridge {
     for (const message of result.additionalContexts ?? []) session.append('user/message', message, { surfaceOp: 'append' })
     if (!result.isError && result.concludesTurn) binding.concluded = true
     return result
+  }
+}
+
+function isBatchToolRuntime(tools: HarnessToolHost['tools']): tools is BatchToolRuntime {
+  // DSH 0.4 replaced single-call ToolRuntime.execute() with batch execution
+  // on ToolsService, which exposes composable registry methods (setRoot/getAll).
+  return typeof tools.setRoot === 'function' || typeof tools.getAll === 'function'
+}
+
+async function executeHarnessTool(
+  tools: HarnessToolHost['tools'],
+  callId: Branded<'CallId'>,
+  name: string,
+  args: unknown,
+  argumentsText: string,
+  agent: HarnessToolAgent,
+  signal: AbortSignal,
+): Promise<ToolOutcome> {
+  if (!isBatchToolRuntime(tools)) {
+    return tools.execute({ callId, name, arguments: args, agent, signal })
+  }
+  // Omit `log` so the bridge keeps sole ownership of durable tool/call and
+  // tool/result logging (including cancellation normalization).
+  const batch = await tools.execute({
+    calls: [{ type: 'tool-call', id: callId, name, arguments: argumentsText }],
+    agent,
+    signal,
+  })
+  const settled = batch.results.find((entry) => entry.callId === callId) ?? batch.results[0]
+  if (settled === undefined) throw new Error('DSH tool batch returned no result')
+  const outcome = settled.result
+  const additionalContexts = outcome.additionalContexts ?? (batch.additionalContexts.length > 0 ? [...batch.additionalContexts] : undefined)
+  const concludesTurn = !outcome.isError && (outcome.concludesTurn === true || batch.concluded)
+  return {
+    ...outcome,
+    ...(additionalContexts === undefined ? {} : { additionalContexts }),
+    ...(concludesTurn ? { concludesTurn: true as const } : {}),
   }
 }
 

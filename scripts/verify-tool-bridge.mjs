@@ -483,6 +483,81 @@ await test('a disconnected native caller cancels and drains its DSH tool executi
   })
 })
 
+await test('DSH 0.4 batch tool runtime executes calls and preserves results, context, and turn conclusion', { timeout: 4000 }, async () => {
+  const context = createUserMessage({
+    content: [{ type: 'text', text: 'Batch follow-up context' }],
+    source: { kind: 'plugin', plugin: 'fixture-batch' },
+  })
+  const batchInputs = []
+  await withBridge(async ({ bind, call, agents, logs }) => {
+    const binding = await bind()
+    const output = successful(await call({ arguments: { value: 'batch-ok' } }))
+    assert.equal(output.isError, false)
+    assert.deepEqual(output.content, result('batch-ok').content)
+    assert.deepEqual(output.additionalContexts, [context])
+    assert.equal(output.concludesTurn, true)
+    assert.equal(binding.concluded, true)
+    assert.equal(batchInputs.length, 1)
+    const input = batchInputs[0]
+    assert.equal(input.agent, agents.get('harness-a'))
+    assert.ok(input.signal instanceof AbortSignal)
+    assert.equal(input.log, undefined, 'the bridge owns tool/call and tool/result logging')
+    assert.equal(input.calls.length, 1)
+    assert.equal(input.calls[0].type, 'tool-call')
+    assert.equal(input.calls[0].name, 'plugin_a')
+    assert.deepEqual(JSON.parse(input.calls[0].arguments), { value: 'batch-ok' })
+    const events = logs.get('harness-a')
+    assert.deepEqual(events.map((event) => event.type), ['assistant/message', 'tool/call', 'tool/result', 'user/message'])
+    assert.equal(events[1].data.callId, input.calls[0].id)
+    assert.equal(events[3].data, context)
+    canonicalToolResult(events[2].data.message, input.calls[0].id, output.content, false)
+  }, ({ host }) => {
+    host.tools = {
+      setRoot() { return () => undefined },
+      getAll() { return [] },
+      execute: async (input) => {
+        batchInputs.push(input)
+        const block = input.calls[0]
+        const parsed = JSON.parse(block.arguments)
+        return {
+          results: [{ callId: block.id, result: { ...result(parsed.value), meta: { card: 'generic' } } }],
+          additionalContexts: [context],
+          concluded: true,
+        }
+      },
+    }
+  })
+})
+
+await test('DSH 0.4 batch tool runtime preserves policy errors and handles empty batch results', { timeout: 4000 }, async () => {
+  const deniedResult = {
+    isError: true, content: [{ type: 'text', text: 'Denied by policy' }],
+    error: { message: 'Denied by policy', info: { name: 'PolicyDeniedError', code: 'POLICY_DENIED' } },
+  }
+  let empty = false
+  await withBridge(async ({ bind, call, logs }) => {
+    await bind()
+    const deniedOutput = successful(await call({ callId: 'denied-call' }))
+    assert.equal(deniedOutput.isError, true)
+    assert.deepEqual(deniedOutput.error, deniedResult.error)
+    assert.equal(deniedOutput.concludesTurn, undefined)
+    empty = true
+    const failedOutput = successful(await call({ callId: 'empty-call' }))
+    assert.equal(failedOutput.isError, true)
+    assert.equal(failedOutput.content[0].text, 'Error: DSH tool execution failed')
+    const results = logs.get('harness-a').filter((event) => event.type === 'tool/result')
+    assert.equal(results.length, 2)
+    assert.deepEqual(results[0].data.error, deniedResult.error.info)
+  }, ({ host }) => {
+    host.tools = {
+      getAll() { return [] },
+      execute: async (input) => empty
+        ? { results: [], additionalContexts: [], concluded: false }
+        : { results: [{ callId: input.calls[0].id, result: deniedResult }], additionalContexts: [], concluded: false },
+    }
+  })
+})
+
 await test('disposing a bridge during listener startup settles the startup promise', { timeout: 4000 }, async () => {
   const bridge = new HarnessToolBridge(() => undefined)
   const starting = bridge.start().then((address) => ({ address }), (error) => ({ error }))
